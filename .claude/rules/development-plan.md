@@ -117,64 +117,97 @@
 
 ---
 
-## Phase 2 — GrammarPang + UI 개선 (5~7일) `예정`
+## Phase 2 — GrammarPang 재설계 + 구현 (7~10일) `예정`
 
-> **완료 기준**: `/play/pang`에서 Pang 게임 플레이 + 결과 화면 정상 동작
+> **완료 기준**: `/play/pang`에서 스테이지 기반 Pang 게임 플레이 + 결과 화면 정상 동작
+> **설계 변경**: 기존 단순 endless → 30 스테이지 + HP + 무기 파워업 + 사다리 이동 (game-design.md 참조)
 
-### 2-1. GrammarPang 구현 `예정`
+### 2-1. 맵/스테이지 데이터 설계 `예정`
 
 ```
-설계: Super Pang + GrammarSmash 조합
-  - 문장(큰 공) → 격추 시 단어들로 분열(작은 공)
-  - WRONG 단어(🔴)만 격추 → 점수
-  - CORRECT 단어(⚪) 격추 → 즉시 FAIL
-  - 어떤 단어든 바닥 통과 → FAIL
-  - grammar.json의 wrongIndex 필드로 WRONG 단어 식별
+작업:
+- data/stages.json: 스테이지 정의 배열
+  {
+    stage: 1,
+    chapter: 1,
+    sentenceCount: 1,      // 동시 등장 문장 수
+    fallSpeed: 60,         // 낙하 속도
+    platforms: [...],      // {x, y, w} 배열
+    ladders: [...],        // {x, y, h} 배열
+    obstacles: [...],      // Chapter 3부터 등장
+  }
+- Chapter 1 (1–10): sentenceCount=1, 장애물 없음
+- Chapter 2 (11–20): sentenceCount=2–3, 속도 ↑
+- Chapter 3 (21–30): sentenceCount=3, 장애물 등장, 무기 활용 필수
+
+최소 검증: 스테이지 JSON 로드 + 맵 구조물 렌더링
+```
+
+### 2-2. GrammarPang 엔진 재구현 `예정`
+
+```
+설계: Super Pang + Ladder + HP + Weapons (game-design.md 상세 참조)
+
+핵심 변경 사항 (기존 engine.js 대비):
+  - 즉사 FAIL 제거 → HP 시스템 (초기 3)
+  - GAME_OVER + STAGE_CLEAR 상태 추가
+  - 사다리 ↑↓ 이동 추가
+  - 플랫폼 충돌 물리 추가
+  - 무기 파워업 드랍 + 전환 로직
+  - PERFECT 보너스 (스테이지 내 CORRECT 미격추 시 ×1.5)
+  - Slow Motion: WRONG 격추 순간 0.3초 (timeScale 조작)
 
 작업:
-- js/games/pang/engine.js: 게임 엔진
-  - FallingSentence: 문장 전체가 하나의 타겟 (Smash와 유사)
-  - 문장 격추 시 → WordToken[] 생성 (sentence.split(' '))
-    - wrongIndex 해당 단어: isWrong=true, 빨강 + shake 애니
-    - 나머지: isWrong=false, 흰색
-  - WordToken 충돌 처리:
-    - WRONG 격추 → +3점 (major면 서브파편 2개 추가 분열)
-    - CORRECT 격추 → 즉시 FAIL
-    - 바닥 통과 → 즉시 FAIL
-  - 모든 WRONG 제거 → CORRECT 자동 소멸 + 보너스 점수 + 다음 문장
-  - 상태 머신: INIT → RUNNING → FAIL → RESULT (동일 패턴)
-
-- js/games/pang/pang.js: mountPang() 마운트 함수 (smash.js 구조 재사용)
-- data/grammar.json: wrongIndex 필드 전체 문장에 있는지 확인
-  (없는 항목은 isCorrect:true 문장으로 처리 — Pang에서는 스폰 안 함)
-
-WRONG 단어 시각 효과:
-  - 색상: 빨강 (#b91c1c 배경)
-  - 텍스트: 흰색 + 밑줄
-  - 애니메이션: 좌우 shake (1초마다)
+- js/games/pang/engine.js: 전면 재구현
+  - Player: ← → 이동 + ↑↓ 사다리 이동 (점프 없음)
+  - Platform, Ladder, Obstacle 클래스
+  - HP HUD (하트 3개)
+  - WeaponManager: Basic / Laser / Bomb / Spread / Freeze
+  - StageManager: stages.json 로드 + 스테이지 전환
+  - 상태 머신: INIT → RUNNING → STAGE_CLEAR → RUNNING(다음) / GAME_OVER → RESULT
 
 최소 검증:
-  - 문장 격추 시 단어 분열 + 낙하 동작
-  - WRONG 격추 → 점수, CORRECT 격추 → FAIL
-  - 모든 WRONG 제거 시 클리어 + 다음 문장 스폰
+  - 사다리 이동 동작
+  - 문장 격추 → 단어 분열 + 바운스 물리
+  - WRONG 격추 → 전체 토큰 소멸 + 점수
+  - CORRECT 격추 → HP -1 (GAME_OVER 아닌 한 계속)
+  - HP 0 → GAME_OVER → RESULT
+  - Stage Clear → 다음 스테이지 전환
 ```
 
-### 2-2. 라우터 + 허브 UI 업데이트 `예정`
+### 2-3. 무기 파워업 시스템 `예정`
 
 ```
 작업:
-- /play/pang 라우트 활성화
+- WeaponManager: 현재 무기 상태 관리 + 타이머
+  - 문장 분해 시 10–20% 확률 드랍 아이템 스폰
+  - 플레이어가 아이템 터치 → 무기 교체 + 5–10초 타이머
+  - 타이머 종료 → Basic으로 자동 복귀
+- Laser: 총알이 화면 끝까지 직선 관통
+- Bomb: 반경 80px 범위 내 토큰 전체 제거 (isWrong 무관)
+- Spread: 3발 동시 발사 (-15°, 0°, +15°)
+- Freeze: 모든 WordToken.vy = 0 고정 (3초)
+
+최소 검증: 각 무기 발동 + 효과 + 타이머 만료 복귀
+```
+
+### 2-4. 라우터 + 허브 UI 업데이트 `예정`
+
+```
+작업:
+- /play/pang 라우트: 새 engine.js로 교체
 - 허브 카드: GrammarPang "Coming Soon" 제거
-- 결과 화면 "다음 게임" 버튼: Smash → Pang 실제 연결
+- 결과 화면: "다음 게임" 버튼 Smash → Pang 실제 연결
+- HUD: HP 하트 + 현재 무기 + 스테이지 번호 추가
 
-최소 검증: 허브에서 Pang 카드 클릭 → 게임 진입
+최소 검증: 허브 → Pang 진입 → 30스테이지 루프 완주
 ```
 
-### 2-3. 모바일 완성 + UX 개선 `예정`
+### 2-5. 모바일 완성 + UX 개선 `예정`
 
 ```
 작업:
-- 터치 이벤트 통합 (touchstart / touchmove)
+- 터치 이벤트: 좌/우 영역 탭으로 이동, 위/아래 스와이프로 사다리 이동
 - Canvas zoom 반응형 (375px ~ 1440px)
 - 게임 간 전환 애니메이션 (fade)
 

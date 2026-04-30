@@ -18,7 +18,7 @@ export async function loadData() {
   if (SUPABASE_URL && SUPABASE_KEY) {
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/grammarsmash_sentences?select=sentence,is_correct,explanation&order=created_at.asc`,
+        `${SUPABASE_URL}/rest/v1/grammarsmash_sentences?select=sentence,is_correct,explanation&order=created_at.asc&limit=1000`,
         { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
       );
       if (res.ok) {

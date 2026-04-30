@@ -11,16 +11,17 @@
 
 ## 환경변수
 
-Cloudflare Pages 대시보드에 설정, 로컬은 `.env.local`:
+**Cloudflare Pages 설정 완료** (production + preview 모두 설정됨):
 
 ```
 VITE_SUPABASE_URL=https://azgplnfczforimmtpznx.supabase.co
-VITE_SUPABASE_ANON_KEY=<anon key>
+VITE_SUPABASE_ANON_KEY=<설정됨>
 ```
 
 - `import.meta.env.VITE_*`로 접근 (Vite 규칙)
 - `.env.local`은 `.gitignore`에 포함 — 절대 커밋 금지
 - anon key는 RLS + DB 제약으로 보호되므로 클라이언트 노출 허용
+- 로컬 개발 시 `.env.local` 없으면 `grammar.json` fallback(39개) 사용 — 의도된 동작
 
 ## CSP (Content Security Policy)
 
@@ -54,6 +55,7 @@ VITE_SUPABASE_ANON_KEY=<anon key>
 
 - SDK 없이 `fetch()` REST API 직접 호출 (CDN 로드 금지 정책 유지)
 - 네트워크 실패 시 silent fail — 게임 흐름 절대 중단 금지
+- **쿼리 시 `&limit=1000` 필수** — PostgREST 서버 기본값에 의존하면 행 수 잘릴 수 있음
 - **스팸/점수 조작 방지 구조** (DB 레벨):
   - `UNIQUE(nickname)` — 닉네임당 행 1개
   - `keep_best_score` BEFORE INSERT 트리거 — 기존 닉네임이면 더 높은 점수만 UPDATE

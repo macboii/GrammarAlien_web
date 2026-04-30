@@ -16,65 +16,124 @@
 | GrammarPang | `/play/pang` | Phase 2 구현 |
 | GrammarBobble | `/play/bobble` | Phase 3 구현 |
 
-## GrammarPang 메카닉 (Super Pang + GrammarSmash 조합)
+## GrammarPang 메카닉 (Super Pang + Ladder + Grammar + Power-ups)
 
-**핵심 구조**: Super Pang의 "공 분열" = Grammar의 "문장 → 단어 분해"
+**한 줄 설명**: "Super Pang의 공 분열" + 사다리 이동 + HP 시스템 + 무기 파워업
 
-### 분열 흐름
+### 스테이지 구조
+
+| 챕터 | 스테이지 | 특징 |
+|------|---------|------|
+| Chapter 1 | 1–10 | 튜토리얼. WRONG 1개, 느린 속도 |
+| Chapter 2 | 11–20 | 문장 2–3개 동시 등장, 바운스 증가, WRONG 1–2개 |
+| Chapter 3 | 21–30 | 빠른 속도, 장애물 등장, 무기 활용 필수 |
+
+- MVP: 10 스테이지, 정식: 30 스테이지
+- 스테이지 데이터는 `data/stages.json` (stageDef 배열)
+
+### 플레이어 조작
+
+- `← →` : 좌우 이동
+- `↑ ↓` : 사다리 오르내리기
+- `Space` / 클릭 : 현재 무기 발사
+- **점프 없음** — 컨트롤 단순화, 모바일 적합
+
+### 맵 구조물
+
+| 구조물 | 역할 |
+|--------|------|
+| 플랫폼 | 플레이어가 서서 쏘는 위치 |
+| 사다리 | 수직 이동 경로 |
+| 장애물 | 총알 차단, 단어 반사 (Chapter 3 등장) |
+
+### 게임 루프
 
 ```
-[문장 낙하] → 총알 히트 → [단어들로 분열, 각자 낙하]
-                               ├─ WRONG 단어 (🔴 빨강) → 격추 → 점수
-                               └─ CORRECT 단어 (⚪ 흰색) → 격추 → FAIL
+Stage Start
+→ 문장 1–3개 등장 (낙하)
+→ 총알 히트 → 단어들로 분열 + 바운스 물리
+→ WRONG 단어(🔴) 격추 → 스테이지 내 모든 토큰 제거 + 점수 +3
+→ CORRECT 단어(⚪) 격추 → HP -1
+→ 단어 바닥 닿음 → HP -1
+→ HP = 0 → GAME_OVER
+→ 모든 문장 제거 → STAGE_CLEAR → 다음 스테이지
 ```
 
 ### 충돌 규칙
 
 | 상황 | WRONG 단어 (🔴) | CORRECT 단어 (⚪) |
 |------|----------------|-----------------|
-| 총알로 맞추면 | ✅ 점수 +3 | ❌ 즉시 FAIL |
-| 바닥 통과 | ❌ 즉시 FAIL | ❌ 즉시 FAIL |
-| 플레이어 충돌 | ❌ 즉시 FAIL | (해당 없음) |
+| 총알로 맞추면 | ✅ +3점, 전체 토큰 소멸 | ❌ HP -1 |
+| 바닥 닿음 | ❌ HP -1 | ❌ HP -1 |
 
-- 문장 자체(분해 전)를 맞추면 → 단어로 분열 (점수 없음)
-- 모든 WRONG 단어 제거 시 → CORRECT 단어 자동 소멸 + 점수 보너스 + 다음 문장 스폰
+- 문장(분해 전) 맞추면 → 단어들로 분열 (점수 없음)
+- WRONG 1개 격추 시 해당 문장의 **모든 토큰** (CORRECT 포함) 자동 소멸
 
-### Super Pang 분열 요소
+### HP 시스템
 
-- **큰 오류 (major)**: WRONG 단어 격추 시 → 2개의 서브 파편으로 분열 (더 작게)
-- **작은 오류 (minor)**: 1 hit 즉시 제거
-- 문법 오류 난이도 = 단어 박스 크기 (크기가 클수록 더 분열)
+- 초기 HP = 3
+- CORRECT 단어 격추 / 바닥 닿음 → HP -1
+- HP = 0 → GAME_OVER
+- 하드모드 옵션: HP = 1 (즉사)
+- HUD에 HP 하트 아이콘으로 표시
 
-### WRONG 단어 식별 방법
+### 무기 파워업
+
+파워업은 문장 분해 시 10–20% 확률 드랍, 5–10초 유지.
+
+| 무기 | 이름 | 효과 |
+|------|------|------|
+| 기본 | Basic | 단일 탄환, 정확도 중요 |
+| 🔴 | Laser | 직선 관통, 여러 단어 동시 제거 |
+| 💣 | Bomb | 범위 내 모든 단어 제거 (WRONG/CORRECT 구분 없음) |
+| ⚡ | Spread | 3발 동시 발사 (부채꼴) |
+| ❄️ | Freeze | 단어 움직임 일시 정지 (3초) |
+
+> Bomb은 문법 판단 없이 제거 → 학습보다 위기탈출용
+
+### 보너스 시스템
+
+- **콤보**: 연속 WRONG 격추마다 +1, 5콤보마다 FloatingText `🔥 xN COMBO`
+- **PERFECT 보너스**: 스테이지 전체에서 CORRECT 단어 한 번도 안 맞추면 → 점수 1.5×
+- **Slow Motion**: WRONG 단어 격추 순간 0.3초 슬로우 (체감 강화)
+
+### WRONG 단어 시각 식별
 
 색맹 대비: 색상 + 시각 효과 병행 필수
 
-- 색상: WRONG=🔴 빨강, CORRECT=⚪ 흰색
-- 추가 효과: WRONG 단어에 밑줄 또는 흔들림(shake) 애니메이션
+- 색상: WRONG=🔴 빨강 (`#b91c1c`), CORRECT=⚪흰 (`#374151`)
+- 추가: WRONG 단어에 밑줄 + shake 애니메이션 (sin 진동)
 
-### 데이터 구조 활용
+### 데이터 구조
 
-`grammar.json`의 `wrongIndex` 필드 → 문장 분해 시 해당 인덱스 단어를 WRONG으로 표시
+`grammar.json`의 `wrongIndex` 필드 → 분해 시 해당 인덱스 단어가 WRONG 토큰.
 
 ```js
-// 문장 분해 시
-const tokens = item.sentence.split(' ');
+const tokens = sentence.split(' ');
 tokens.map((word, i) => ({
   word,
   isWrong: i === item.wrongIndex,
-  // isWrong=true → 빨강 + 격추 대상
-  // isWrong=false → 흰색 + 건드리면 FAIL
 }));
 ```
 
-### 게임이 학습인 순간
+### 학습 포인트
 
 ```
 "He go to school yesterday" → 분해
   He(⚪)  go(🔴)  to(⚪)  school(⚪)  yesterday(⚪)
 ```
-유저는 `go`만 격추해야 함. 다른 단어 건드리면 FAIL.
-→ **"go가 틀렸다"는 것을 몸으로 배움**
+`go`만 격추해야 스테이지 클리어. 다른 단어 맞추면 HP -1.
+→ **몸으로 문법 오류를 배움**
+
+### 상태 머신 (Pang 전용 확장)
+
+```
+INIT → RUNNING → STAGE_CLEAR → RUNNING(다음 스테이지)
+                             → RESULT (30스테이지 완료)
+              → GAME_OVER   → RESULT
+```
+
+> GrammarSmash의 `FAIL` 상태 대신 `GAME_OVER` (HP 0) + `STAGE_CLEAR` 사용
 
 ## GrammarBobble 메카닉
 
