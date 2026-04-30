@@ -1,0 +1,44 @@
+# GrammarAlien — https://grammaralien.com
+> Free browser-based English grammar learning games
+
+## About
+GrammarAlien teaches English grammar through fast-paced browser games.
+Players identify grammatically wrong sentences under time pressure — learning correct grammar through action, not memorization.
+No login required. Free to play on any device with a browser.
+
+## Games
+
+### GrammarSmash — https://grammaralien.com/#/play/smash
+Falling sentence shooter.
+WRONG sentences (red) fall from the top — shoot them for points.
+CORRECT sentences (green) fall too — dodge them or collect them by contact.
+Miss a WRONG sentence or shoot a CORRECT one → instant fail.
+Teaches: subject-verb agreement, tense errors, article usage.
+
+### GrammarPang — https://grammaralien.com/#/play/pang
+Sentence-splitting word shooter. (Coming Soon)
+Shoot a falling sentence → it splits into individual words.
+Shoot only the grammatically WRONG words (red) for points.
+Hit a CORRECT word (white) → instant fail.
+Teaches: identifying specific grammar errors within a sentence.
+
+### GrammarBobble — https://grammaralien.com/#/play/bobble
+Puzzle Bobble-style grammar matcher. (Coming Soon)
+Launch word bubbles. Match grammatically related words to clear them.
+Unmatched bubbles stack up — reach the limit line → fail.
+Teaches: vocabulary association, grammatical relationships.
+
+## Target Audience
+- English learners at intermediate level (B1–B2)
+- ESL/EFL students and self-learners
+- Teachers looking for quick grammar practice tools
+- Anyone who wants to reinforce grammar through gameplay
+
+## Content
+Grammar rules covered: subject-verb agreement, verb tense, articles (a/an/the),
+prepositions, pronoun case, countable/uncountable nouns, third-person singular -s.
+All sentences include English explanations of the grammar rule involved.
+
+## Tech
+Vanilla JS + Phaser.js + HTML5 Canvas. Runs entirely in the browser.
+No server-side processing. Grammar data served from Supabase or local JSON fallback.

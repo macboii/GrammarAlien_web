@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0a0f1e"/>
+      <stop offset="100%" style="stop-color:#0f172a"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+      <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <!-- Stars -->
+  <circle cx="80" cy="50" r="1.5" fill="#ffffff" opacity="0.6"/>
+  <circle cx="180" cy="120" r="1" fill="#ffffff" opacity="0.4"/>
+  <circle cx="320" cy="40" r="2" fill="#ffffff" opacity="0.7"/>
+  <circle cx="500" cy="80" r="1.5" fill="#ffffff" opacity="0.5"/>
+  <circle cx="700" cy="30" r="1" fill="#ffffff" opacity="0.4"/>
+  <circle cx="900" cy="70" r="2" fill="#ffffff" opacity="0.6"/>
+  <circle cx="1050" cy="45" r="1.5" fill="#ffffff" opacity="0.5"/>
+  <circle cx="1150" cy="110" r="1" fill="#ffffff" opacity="0.4"/>
+  <circle cx="150" cy="200" r="1.5" fill="#ffffff" opacity="0.3"/>
+  <circle cx="400" cy="180" r="1" fill="#ffffff" opacity="0.5"/>
+  <circle cx="650" cy="150" r="2" fill="#ffffff" opacity="0.4"/>
+  <circle cx="850" cy="190" r="1.5" fill="#ffffff" opacity="0.6"/>
+  <circle cx="1100" cy="170" r="1" fill="#ffffff" opacity="0.3"/>
+  <circle cx="60" cy="400" r="1.5" fill="#ffffff" opacity="0.4"/>
+  <circle cx="250" cy="500" r="1" fill="#ffffff" opacity="0.3"/>
+  <circle cx="1050" cy="450" r="2" fill="#ffffff" opacity="0.5"/>
+  <circle cx="1150" cy="550" r="1" fill="#ffffff" opacity="0.4"/>
+
+  <!-- Falling sentence (WRONG - red) -->
+  <rect x="130" y="180" width="360" height="50" rx="8" fill="#7f1d1d" opacity="0.9" stroke="#ef4444" stroke-width="2"/>
+  <text x="310" y="211" font-family="monospace" font-size="18" fill="#fca5a5" text-anchor="middle">He go to school yesterday</text>
+
+  <!-- Bullet -->
+  <rect x="295" y="140" width="6" height="20" rx="3" fill="#facc15" filter="url(#glow)"/>
+
+  <!-- Falling sentence (CORRECT - green) -->
+  <rect x="720" y="220" width="380" height="50" rx="8" fill="#14532d" opacity="0.9" stroke="#22c55e" stroke-width="2"/>
+  <text x="910" y="251" font-family="monospace" font-size="18" fill="#86efac" text-anchor="middle">She goes to work every day</text>
+
+  <!-- Score flash -->
+  <text x="310" y="170" font-family="monospace" font-size="28" fill="#facc15" text-anchor="middle" font-weight="bold" filter="url(#glow)">+2</text>
+
+  <!-- Player ship -->
+  <polygon points="600,490 570,540 630,540" fill="#60a5fa" filter="url(#glow)"/>
+  <rect x="583" y="540" width="34" height="8" rx="4" fill="#3b82f6"/>
+  <!-- Engine glow -->
+  <ellipse cx="600" cy="548" rx="8" ry="5" fill="#f97316" opacity="0.8" filter="url(#glow)"/>
+
+  <!-- Ground line -->
+  <line x1="0" y1="570" x2="1200" y2="570" stroke="#1e3a5f" stroke-width="2" opacity="0.6"/>
+
+  <!-- Brand name -->
+  <text x="600" y="90" font-family="'Arial Black', sans-serif" font-size="72" fill="#ffffff" text-anchor="middle" font-weight="900" letter-spacing="-2" filter="url(#glow)">GrammarAlien</text>
+
+  <!-- Tagline -->
+  <text x="600" y="135" font-family="monospace" font-size="22" fill="#94a3b8" text-anchor="middle" letter-spacing="2">SHOOT WRONG · DODGE RIGHT · LEARN GRAMMAR</text>
+
+  <!-- Game labels -->
+  <text x="240" y="600" font-family="monospace" font-size="14" fill="#64748b" text-anchor="middle">GrammarSmash</text>
+  <text x="600" y="600" font-family="monospace" font-size="14" fill="#475569" text-anchor="middle">GrammarPang</text>
+  <text x="960" y="600" font-family="monospace" font-size="14" fill="#475569" text-anchor="middle">GrammarBobble</text>
+
+  <!-- Dividers -->
+  <line x1="400" y1="580" x2="400" y2="615" stroke="#1e3a5f" stroke-width="1"/>
+  <line x1="800" y1="580" x2="800" y2="615" stroke="#1e3a5f" stroke-width="1"/>
+
+  <!-- URL -->
+  <text x="600" y="625" font-family="monospace" font-size="13" fill="#475569" text-anchor="middle">grammaralien.com</text>
+</svg>
