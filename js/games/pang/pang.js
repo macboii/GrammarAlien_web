@@ -10,7 +10,7 @@ const GAME_HTML = `
     <div class="canvas-container" id="canvas-container">
       <canvas id="canvas" width="600" height="400"></canvas>
 
-      <div id="hud">
+      <div id="hud" style="display:none">
         <span id="hud-score">Score: 0</span>
         <span id="hud-level">Lv0</span>
         <span id="hud-combo"></span>

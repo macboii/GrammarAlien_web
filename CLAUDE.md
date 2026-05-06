@@ -9,7 +9,7 @@ Chrome Extension에서 웹으로 유입시키는 허브 구조로, 3개 게임�
 
 **게임 목록**:
 - **GrammarSmash** (`/play/smash`) — 낙하 문장 슈터, Chrome Extension에서 이식
-- **GrammarPang** (`/play/pang`) — 문장 맞추면 단어로 분해 후 단어까지 제거
+- **GrammarPang** (`/play/pang`) — Super Pang 스타일. 문장 볼이 화면을 튀어다니고, 쏘면 단어 볼로 분열. 오답 단어는 2번 쏴야 제거 (1타: 정답으로 변환, 2타: 소멸)
 - **GrammarBobble** (`/play/bobble`) — Puzzle Bobble 스타일, 문법 맞는 단어끼리 연결
 
 ---
@@ -18,6 +18,7 @@ Chrome Extension에서 웹으로 유입시키는 허브 구조로, 3개 게임�
 
 - **Game Engine**: Phaser.js + Vanilla JS
 - **Hosting**: Cloudflare Pages (`grammaralien.com`)
+- **API Proxy**: Cloudflare Worker (`workers/supabase-proxy.js`) — Supabase 키 브라우저 비노출
 - **DNS**: Cloudflare
 - **DB (선택적)**: Supabase — 랭킹 (textBoi-us 프로젝트 `azgplnfczforimmtpznx`)
 - **Analytics (선택적)**: PostHog
@@ -32,6 +33,9 @@ Next.js 사용 안 함 — SSR 불필요, Canvas 기반 게임에 장점 없음.
 ```
 grammaralien/
 ├── index.html              # 메인 허브 (게임 선택 카드)
+├── wrangler.toml           # Cloudflare Worker 설정
+├── workers/
+│   └── supabase-proxy.js   # Supabase API 프록시 (키 브라우저 비노출)
 ├── styles/
 │   └── main.css
 ├── js/
@@ -42,7 +46,7 @@ grammaralien/
 │   │   ├── smash/          # GrammarSmash 엔진
 │   │   ├── pang/           # GrammarPang 엔진
 │   │   └── bobble/         # GrammarBobble 엔진
-│   └── utils/              # 공통 유틸 (Supabase fetch, localStorage 등)
+│   └── utils/              # 공통 유틸 (storage, supabase fetch 등)
 ├── assets/
 │   ├── images/
 │   ├── sounds/
@@ -73,6 +77,7 @@ Result Screen 핵심: `Score + 🔥 Next Challenge: → [GameName] [Play Next]`
 | `.claude/rules/web-policy.md` | Cloudflare Pages 배포, CSP, 환경변수, 성능 |
 | `.claude/rules/coding-style.md` | JS 컨벤션, Phaser 규칙, 에러 처리 |
 | `.claude/rules/commands.md` | 커맨드 파일 작성 규칙 |
+| `.claude/rules/pang-spec.md` | GrammarPang 구현 명세 (물리/클래스/stages.json/무기/HUD) |
 | `.claude/skills/game-state-machine.md` | 상태머신 구현 템플릿 |
 | `.claude/skills/result-screen.md` | Result Screen + 닉네임 입력 + 리더보드 구현 |
 | `.claude/skills/obstacle-system.md` | GrammarSmash 낙하 문장 + 충돌 시스템 |

@@ -1,0 +1,12 @@
+[
+  { "stage": 1,  "sentenceCount": 1, "totalSentences": 3, "ballSpeed": 55 },
+  { "stage": 2,  "sentenceCount": 1, "totalSentences": 4, "ballSpeed": 65 },
+  { "stage": 3,  "sentenceCount": 2, "totalSentences": 4, "ballSpeed": 70 },
+  { "stage": 4,  "sentenceCount": 2, "totalSentences": 5, "ballSpeed": 80 },
+  { "stage": 5,  "sentenceCount": 3, "totalSentences": 5, "ballSpeed": 90 },
+  { "stage": 6,  "sentenceCount": 3, "totalSentences": 6, "ballSpeed": 100 },
+  { "stage": 7,  "sentenceCount": 4, "totalSentences": 6, "ballSpeed": 110 },
+  { "stage": 8,  "sentenceCount": 4, "totalSentences": 7, "ballSpeed": 120 },
+  { "stage": 9,  "sentenceCount": 5, "totalSentences": 7, "ballSpeed": 135 },
+  { "stage": 10, "sentenceCount": 5, "totalSentences": 8, "ballSpeed": 150 }
+]

@@ -106,8 +106,8 @@
 - npm run build 확인 (dist/ 생성)
 - dist/_redirects 파일 확인 (/*  /index.html  200)
 - Cloudflare Pages 프로젝트 생성 + GitHub 연동
-- 환경변수 설정: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
 - grammaralien.com 도메인 연결 (Cloudflare DNS)
+- VITE_SUPABASE_* 환경변수는 설정하지 않음 (Worker Secret으로 대체)
 
 최소 검증:
 - https://grammaralien.com 접속 + HTTPS 확인
@@ -115,101 +115,123 @@
 - 모바일 Chrome/Safari 플레이 확인
 ```
 
----
+### 1-7. Cloudflare Worker 프록시 구축 `예정`
 
-## Phase 2 — GrammarPang 재설계 + 구현 (7~10일) `예정`
-
-> **완료 기준**: `/play/pang`에서 스테이지 기반 Pang 게임 플레이 + 결과 화면 정상 동작
-> **설계 변경**: 기존 단순 endless → 30 스테이지 + HP + 무기 파워업 + 사다리 이동 (game-design.md 참조)
-
-### 2-1. 맵/스테이지 데이터 설계 `예정`
+> **목적**: Supabase anon key가 브라우저 DevTools에서 완전히 비노출되도록
+> **상세 명세**: `.claude/rules/web-policy.md` §Cloudflare Worker 프록시 참조
 
 ```
 작업:
-- data/stages.json: 스테이지 정의 배열
-  {
-    stage: 1,
-    chapter: 1,
-    sentenceCount: 1,      // 동시 등장 문장 수
-    fallSpeed: 60,         // 낙하 속도
-    platforms: [...],      // {x, y, w} 배열
-    ladders: [...],        // {x, y, h} 배열
-    obstacles: [...],      // Chapter 3부터 등장
-  }
-- Chapter 1 (1–10): sentenceCount=1, 장애물 없음
-- Chapter 2 (11–20): sentenceCount=2–3, 속도 ↑
-- Chapter 3 (21–30): sentenceCount=3, 장애물 등장, 무기 활용 필수
-
-최소 검증: 스테이지 JSON 로드 + 맵 구조물 렌더링
-```
-
-### 2-2. GrammarPang 엔진 재구현 `예정`
-
-```
-설계: Super Pang + Ladder + HP + Weapons (game-design.md 상세 참조)
-
-핵심 변경 사항 (기존 engine.js 대비):
-  - 즉사 FAIL 제거 → HP 시스템 (초기 3)
-  - GAME_OVER + STAGE_CLEAR 상태 추가
-  - 사다리 ↑↓ 이동 추가
-  - 플랫폼 충돌 물리 추가
-  - 무기 파워업 드랍 + 전환 로직
-  - PERFECT 보너스 (스테이지 내 CORRECT 미격추 시 ×1.5)
-  - Slow Motion: WRONG 격추 순간 0.3초 (timeScale 조작)
-
-작업:
-- js/games/pang/engine.js: 전면 재구현
-  - Player: ← → 이동 + ↑↓ 사다리 이동 (점프 없음)
-  - Platform, Ladder, Obstacle 클래스
-  - HP HUD (하트 3개)
-  - WeaponManager: Basic / Laser / Bomb / Spread / Freeze
-  - StageManager: stages.json 로드 + 스테이지 전환
-  - 상태 머신: INIT → RUNNING → STAGE_CLEAR → RUNNING(다음) / GAME_OVER → RESULT
+- workers/supabase-proxy.js 작성
+  - GET  /api/sentences          → grammarsmash_sentences
+  - GET  /api/leaderboard?game=  → grammarsmash_leaderboard
+  - POST /api/submit-score        → grammarsmash_leaderboard upsert
+  - CORS 헤더 설정
+- wrangler.toml 설정 (routes, name)
+- Worker Secret 등록:
+    wrangler secret put SUPABASE_URL
+    wrangler secret put SUPABASE_KEY
+- js/games/smash/data.js: fetch('/api/sentences') 로 교체
+- js/utils/supabase.js: fetch('/api/leaderboard'), fetch('/api/submit-score') 로 교체
+- import.meta.env.VITE_SUPABASE_* 참조 전부 제거
+- Cloudflare Pages 환경변수에서 VITE_SUPABASE_* 삭제
 
 최소 검증:
-  - 사다리 이동 동작
-  - 문장 격추 → 단어 분열 + 바운스 물리
-  - WRONG 격추 → 전체 토큰 소멸 + 점수
-  - CORRECT 격추 → HP -1 (GAME_OVER 아닌 한 계속)
-  - HP 0 → GAME_OVER → RESULT
-  - Stage Clear → 다음 스테이지 전환
+- 프로덕션에서 /api/sentences 응답 확인
+- 브라우저 DevTools Network 탭에서 Supabase URL/키 미노출 확인
+- 로컬 wrangler dev 환경에서 게임 정상 동작 확인
 ```
 
-### 2-3. 무기 파워업 시스템 `예정`
+---
 
-```
-작업:
-- WeaponManager: 현재 무기 상태 관리 + 타이머
-  - 문장 분해 시 10–20% 확률 드랍 아이템 스폰
-  - 플레이어가 아이템 터치 → 무기 교체 + 5–10초 타이머
-  - 타이머 종료 → Basic으로 자동 복귀
-- Laser: 총알이 화면 끝까지 직선 관통
-- Bomb: 반경 80px 범위 내 토큰 전체 제거 (isWrong 무관)
-- Spread: 3발 동시 발사 (-15°, 0°, +15°)
-- Freeze: 모든 WordToken.vy = 0 고정 (3초)
+## Phase 2 — GrammarPang 구현 (7~10일) `예정`
 
-최소 검증: 각 무기 발동 + 효과 + 타이머 만료 복귀
-```
+> **완료 기준**: `/play/pang`에서 Super Pang 스타일 볼 물리 + 2-Hit 교정 메카닉 정상 동작
+> **컨셉**: 문장 볼이 화면을 튕기며 다님 → 쏘면 단어 볼로 분열 → WRONG 단어 2타 교정
+> **상세 명세**: `.claude/rules/pang-spec.md` — 클래스 구조, 물리 상수, stages.json, 렌더링 순서
+> **구현 순서**: pang-spec.md §15 "구현 순서" 따를 것
 
-### 2-4. 라우터 + 허브 UI 업데이트 `예정`
+### 2-1. 스테이지 데이터 생성 `예정`
 
 ```
 작업:
-- /play/pang 라우트: 새 engine.js로 교체
+- data/stages.json 신규 생성 (10스테이지)
+  {
+    stage: 1,
+    sentenceCount: 1,      // 시작 시 동시 튕기는 문장 볼 수 (최대 5)
+    totalSentences: 3,     // 스테이지 클리어까지 처리할 총 문장 수
+    ballSpeed: 55,         // 볼 기준 속도 (px/s)
+  }
+- 난이도 곡선: sentenceCount 1→1→2→2→3→3→4→4→5→5
+- ballSpeed: 55 → 65 → 70 → 80 → 90 → 100 → 110 → 120 → 135 → 150
+
+최소 검증: stages.json 로드 + 스테이지 1 문장 볼 1개 화면에 표시
+```
+
+### 2-2. SentenceBall 물리 `예정`
+
+```
+작업:
+- SentenceBall 클래스: 문장 전체를 하나의 볼로 표현
+  - 화면 상단 영역(y=40~120)에서 스폰, 즉시 볼 물리 시작
+  - 중력 적용, 4벽(바닥/천장/좌/우) 반사 + 감쇠
+  - 바닥 닿으면 HP -1
+- 렌더링: 파란 배경 + cyan 테두리 + 문장 텍스트 (처음부터 전체 보임)
+
+최소 검증:
+- 1개 볼이 화면을 튕기며 이동 + 바닥 터치 시 HP 감소
+- 여러 볼(sentenceCount=3)이 동시에 튕기며 서로 독립적으로 동작
+```
+
+### 2-3. 총알 히트 → WordToken 분열 `예정`
+
+```
+작업:
+- 총알이 SentenceBall 히트 → 단어 개수만큼 WordToken 생성 + 사방 튕김
+- WordToken 물리: 중력 + 벽 반사 + 바닥 HP -1
+- WordToken 상태: WRONG(🔴) / FIXING(🟡) / CORRECT(⚪)
+- 렌더링: 상태별 색상 + 라벨 표시
+
+최소 검증:
+- 문장 볼 히트 시 단어 볼들이 분열되어 튕기는 것 확인
+- WRONG/CORRECT 단어가 올바른 색상으로 구분됨
+```
+
+### 2-4. 2-Hit WRONG 교정 메카닉 `예정`
+
+```
+작업:
+- WRONG 토큰(🔴) 1타: → FIXING 상태 (정답 단어로 텍스트 교체, amber glow)
+  + FloatingText "→ {correctWord}", +1점, Slow Motion 0.25초
+- FIXING 토큰(🟡) 2타: → 소멸 + +2점 + 콤보
+- CORRECT 토큰(⚪) 격추: HP -1, stagePerfect = false
+- STAGE_CLEAR 조건: 스테이지 내 모든 WRONG 토큰 소멸
+
+최소 검증:
+- WRONG → FIXING → CLEARED 전환 + 색상/텍스트 변화 확인
+- CORRECT 격추 시 HP 감소 확인
+- 모든 WRONG 소멸 후 STAGE_CLEAR 전환
+```
+
+### 2-5. 라우터 + 허브 UI + Result Screen `예정`
+
+```
+작업:
+- /play/pang 라우트: 새 engine.js 연결
 - 허브 카드: GrammarPang "Coming Soon" 제거
-- 결과 화면: "다음 게임" 버튼 Smash → Pang 실제 연결
-- HUD: HP 하트 + 현재 무기 + 스테이지 번호 추가
+- HUD: HP 하트 + Stage N + Sentences N/M
+- Result Screen: Score / Best / Stage reached / Max combo / Perfect stages
+- "다음 게임" 버튼: GrammarBobble로 연결
 
-최소 검증: 허브 → Pang 진입 → 30스테이지 루프 완주
+최소 검증: 허브 → Pang → 10스테이지 루프 완주 또는 GAME_OVER → RESULT 정상 표시
 ```
 
-### 2-5. 모바일 완성 + UX 개선 `예정`
+### 2-6. 모바일 + UX 마무리 `예정`
 
 ```
 작업:
-- 터치 이벤트: 좌/우 영역 탭으로 이동, 위/아래 스와이프로 사다리 이동
+- 터치: 좌/우 영역 탭 → 이동, 화면 탭 → 발사
 - Canvas zoom 반응형 (375px ~ 1440px)
-- 게임 간 전환 애니메이션 (fade)
 
 최소 검증: iOS Safari, Android Chrome 터치 플레이 가능
 ```

@@ -9,19 +9,82 @@
 - **Supabase**: textBoi-us 프로젝트 (`azgplnfczforimmtpznx`) — 랭킹용, 선택적
 - **Analytics**: PostHog — 선택적
 
+## Cloudflare Worker 프록시 (Supabase 키 완전 비노출)
+
+Vite 클라이언트 앱에서 `import.meta.env.VITE_*`는 빌드 시 번들에 문자열로 삽입되어
+브라우저 DevTools에서 노출된다. 이를 방지하기 위해 Cloudflare Worker를 API 프록시로 사용한다.
+
+```
+브라우저 → /api/* (Cloudflare Worker) → Supabase
+                  ↑ SUPABASE_KEY는 Worker 내부 Secret만 존재
+```
+
+### 파일 구조
+
+```
+workers/supabase-proxy.js   ← Worker 스크립트
+wrangler.toml               ← Worker 라우팅 설정
+```
+
+### Worker 엔드포인트
+
+| 메서드 | 경로 | Supabase 대상 |
+|--------|------|---------------|
+| GET | `/api/sentences` | `grammarsmash_sentences` |
+| GET | `/api/leaderboard?game=smash` | `grammarsmash_leaderboard` |
+| POST | `/api/submit-score` | `grammarsmash_leaderboard` (upsert) |
+
+### Worker Secret 등록 (CLI)
+
+```bash
+# 소스코드/빌드 번들에 절대 포함되지 않음
+wrangler secret put SUPABASE_URL
+wrangler secret put SUPABASE_KEY
+```
+
+### 프론트엔드 패턴 변경
+
+```js
+// Before (키 번들에 포함됨)
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+fetch(`${SUPABASE_URL}/rest/v1/grammarsmash_sentences`, { headers: { apikey: KEY } });
+
+// After (키 브라우저에서 완전 비노출)
+fetch('/api/sentences');
+```
+
+- `js/utils/supabase.js` — 모든 Supabase 호출을 `/api/*` 상대경로로 교체
+- `js/games/smash/data.js` — `/api/sentences` 사용
+- `import.meta.env.VITE_SUPABASE_*` 변수 전부 제거
+- Cloudflare Pages 환경변수의 `VITE_SUPABASE_*`도 제거 (Worker Secret으로 대체)
+
+### 로컬 개발
+
+```bash
+wrangler dev   # Worker 로컬 서버 (기본 8787 포트)
+```
+
+로컬에서 `/api/*` 호출이 없으면 `grammar.json` fallback 사용 — 의도된 동작
+
+### CORS 설정
+
+Worker에서 `Access-Control-Allow-Origin: https://grammaralien.com` 헤더 명시
+개발 환경에서는 `localhost` 추가 허용
+
 ## 환경변수
 
-**Cloudflare Pages 설정 완료** (production + preview 모두 설정됨):
+**Cloudflare Pages** (빌드 타임 변수 — Vite 번들에 포함):
+- Supabase 관련 변수 없음 (Worker Secret으로 이동)
+- 필요 시 `VITE_POSTHOG_KEY` 등 공개해도 무방한 값만
 
+**Cloudflare Worker Secrets** (런타임 — 브라우저 비노출):
 ```
-VITE_SUPABASE_URL=https://azgplnfczforimmtpznx.supabase.co
-VITE_SUPABASE_ANON_KEY=<설정됨>
+SUPABASE_URL   https://azgplnfczforimmtpznx.supabase.co
+SUPABASE_KEY   <anon key>
 ```
 
-- `import.meta.env.VITE_*`로 접근 (Vite 규칙)
 - `.env.local`은 `.gitignore`에 포함 — 절대 커밋 금지
-- anon key는 RLS + DB 제약으로 보호되므로 클라이언트 노출 허용
-- 로컬 개발 시 `.env.local` 없으면 `grammar.json` fallback(39개) 사용 — 의도된 동작
+- 로컬 개발 시 Worker 없으면 `grammar.json` fallback(39개) 사용 — 의도된 동작
 
 ## CSP (Content Security Policy)
 
@@ -29,7 +92,7 @@ VITE_SUPABASE_ANON_KEY=<설정됨>
 - `new Function()` 사용 금지
 - 인라인 이벤트 핸들러 금지 (`onclick=""` 등)
 - Phaser.js는 로컬 번들로 포함 (CDN 로드 금지)
-- Supabase fetch 제외한 외부 CDN 스크립트 로드 금지
+- 외부 CDN 스크립트 로드 금지 (Worker 프록시 사용으로 Supabase 직접 fetch도 제거)
 
 ## 라우팅 전략
 

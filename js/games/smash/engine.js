@@ -50,8 +50,8 @@ class Player {
     ctx.fillStyle = '#86efac';
     ctx.fillRect(cx - 4, this.y - 10, 8, 10);
     ctx.fillStyle = '#f97316';
-    ctx.fillRect(this.x + 6,                  this.y + this.height, 8, 5);
-    ctx.fillRect(this.x + this.width - 14,    this.y + this.height, 8, 5);
+    ctx.fillRect(this.x + 6,               this.y + this.height, 8, 5);
+    ctx.fillRect(this.x + this.width - 14, this.y + this.height, 8, 5);
   }
 
   get centerX() { return this.x + this.width / 2; }
@@ -74,48 +74,55 @@ class Bullet {
 }
 
 // ── FallingSentence ─────────────────────────────────────
+// isBonus: 25% chance — flashes throughout entire fall, moves at 25% speed
+// Shooting bonus WRONG → CorrectionBubble + +4pts
+// Touching bonus WRONG → CorrectionBubble + no FAIL (learning opportunity)
+// Touching bonus CORRECT → +6pts
 
 class FallingSentence {
-  constructor(item, x, fallSpeed) {
-    this.item       = item;
-    this.isCorrect  = item.isCorrect;
-    this.width      = Math.min(item.sentence.length * 7.2 + 24, CANVAS_WIDTH - 40);
-    this.height     = 34;
-    this.x          = Math.max(10, Math.min(x, CANVAS_WIDTH - this.width - 10));
-    this.y          = -this.height;
-    this.fallSpeed  = fallSpeed;
-    this.passed     = false;
-    this.hit        = false;
-    this.flashTimer = 0;
-    this.flashDuration = 1.2;
+  constructor(item, x, fallSpeed, isBonus = false) {
+    this.item      = item;
+    this.isCorrect = item.isCorrect;
+    this.width     = Math.min(item.sentence.length * 7.2 + 24, CANVAS_WIDTH - 40);
+    this.height    = 34;
+    this.x         = Math.max(10, Math.min(x, CANVAS_WIDTH - this.width - 10));
+    this.y         = -this.height;
+    this.fallSpeed = fallSpeed;
+    this.passed    = false;
+    this.hit       = false;
+    this.isBonus   = isBonus;
+    this.aliveTime = 0;
   }
 
-  get isFlashing() { return this.flashTimer < this.flashDuration; }
+  get isFlashing() { return this.isBonus; }
 
   update(dt) {
-    this.flashTimer += dt;
-    this.y += (this.isFlashing ? this.fallSpeed * 0.5 : this.fallSpeed) * dt;
+    this.aliveTime += dt;
+    const speed = this.isBonus ? this.fallSpeed * 0.25 : this.fallSpeed;
+    this.y += speed * dt;
   }
 
   draw(ctx) {
-    let bg;
-    if (this.isFlashing) {
-      bg = Math.floor(this.flashTimer * 7) % 2 === 0 ? '#15803d' : '#b91c1c';
+    let bgColor;
+    if (this.isBonus) {
+      bgColor = Math.floor(this.aliveTime * 7) % 2 === 0 ? '#15803d' : '#b91c1c';
     } else {
-      bg = this.isCorrect ? '#15803d' : '#b91c1c';
+      bgColor = this.isCorrect ? '#15803d' : '#b91c1c';
     }
-    ctx.fillStyle = bg;
+    ctx.fillStyle = bgColor;
     ctx.beginPath();
     ctx.roundRect(this.x, this.y, this.width, this.height, 5);
     ctx.fill();
 
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText(
-      this.isFlashing ? '⚡ x2' : (this.isCorrect ? 'CORRECT' : 'WRONG'),
-      this.x + this.width - 6, this.y + 11
-    );
+    if (this.isBonus) {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillText('⚡ x2', this.x + this.width - 6, this.y + 11);
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillText(this.isCorrect ? 'CORRECT' : 'WRONG', this.x + this.width - 6, this.y + 11);
+    }
 
     ctx.fillStyle = '#fff';
     ctx.font = '12px monospace';
@@ -133,6 +140,64 @@ class FallingSentence {
   collidesBullet(b) {
     return b.x >= this.x && b.x <= this.x + this.width &&
            b.y >= this.y && b.y <= this.y + this.height;
+  }
+}
+
+// ── CorrectionBubble ────────────────────────────────────
+// Shows the corrected sentence flying upward after a wrong sentence is shot
+
+class CorrectionBubble {
+  constructor(x, y, width, correctedText) {
+    this.x       = x;
+    this.y       = y;
+    this.width   = width;
+    this.height  = 34;
+    this.text    = correctedText;
+    this.vy      = -130;
+    this.life    = 1.8;
+    this.maxLife = 1.8;
+  }
+
+  update(dt) {
+    this.y  += this.vy * dt;
+    this.vy += 90 * dt; // decelerate
+    this.life -= dt;
+  }
+
+  isDead() { return this.life <= 0; }
+
+  draw(ctx) {
+    const alpha = Math.max(0, this.life / this.maxLife);
+    ctx.globalAlpha = alpha;
+
+    ctx.fillStyle = '#166534';
+    ctx.beginPath();
+    ctx.roundRect(this.x, this.y, this.width, this.height, 5);
+    ctx.fill();
+
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(this.x, this.y, this.width, this.height, 5);
+    ctx.stroke();
+
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('✓ FIXED', this.x + this.width - 6, this.y + 11);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(this._truncate(ctx, this.text, this.width - 16), this.x + 8, this.y + 26);
+
+    ctx.globalAlpha = 1;
+  }
+
+  _truncate(ctx, text, maxW) {
+    if (ctx.measureText(text).width <= maxW) return text;
+    while (ctx.measureText(text + '…').width > maxW && text.length > 0) text = text.slice(0, -1);
+    return text + '…';
   }
 }
 
@@ -169,6 +234,11 @@ class StarField {
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
       ctx.fill();
+      // motion streak for fastest stars
+      if (s.speed > 80) {
+        ctx.globalAlpha = s.alpha * 0.25;
+        ctx.fillRect(s.x - s.size * 0.3, s.y - s.speed * 0.06, s.size * 0.6, s.speed * 0.06);
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -240,8 +310,8 @@ export class GrammarSmash {
     this.canvas = canvas;
     this.ctx    = canvas.getContext('2d');
     this.data   = data;
-    this._storage        = storage;
-    this._submitScore    = submitScore;
+    this._storage         = storage;
+    this._submitScore     = submitScore;
     this._loadLeaderboard = loadLeaderboard;
 
     this._reset();
@@ -252,22 +322,23 @@ export class GrammarSmash {
   }
 
   _reset() {
-    this.score         = 0;
-    this.fallSpeed     = BASE_FALL;
-    this.player        = new Player();
-    this.bullets       = [];
-    this.sentences     = [];
-    this.floatingScores = [];
-    this.history       = [];
-    this.combo         = 0;
-    this.maxCombo      = 0;
-    this.level         = 0;
-    this.spawnCooldown = 2;
-    this.shuffled      = this._shuffle([...this.data]);
-    this.dataIndex     = 0;
-    this.failSentence  = null;
-    this.failReason    = null;
-    this.animFrameId   = null;
+    this.score             = 0;
+    this.fallSpeed         = BASE_FALL;
+    this.player            = new Player();
+    this.bullets           = [];
+    this.sentences         = [];
+    this.floatingScores    = [];
+    this.correctionBubbles = [];
+    this.history           = [];
+    this.combo             = 0;
+    this.maxCombo          = 0;
+    this.level             = 0;
+    this.spawnCooldown     = 2;
+    this.shuffled          = this._shuffle([...this.data]);
+    this.dataIndex         = 0;
+    this.failSentence      = null;
+    this.failReason        = null;
+    this.animFrameId       = null;
   }
 
   // ── State machine ──
@@ -295,7 +366,7 @@ export class GrammarSmash {
     this._drawIntroTable(ctx);
     ctx.fillStyle = '#6b7280';
     ctx.font = '11px monospace';
-    ctx.fillText('← → keys or mouse to move   ·   Space or click to shoot', CANVAS_WIDTH / 2, 310);
+    ctx.fillText('← → keys or mouse click to move   ·   Space or click to shoot', CANVAS_WIDTH / 2, 310);
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 13px monospace';
     ctx.fillText('Press Space or Click to Start', CANVAS_WIDTH / 2, 370);
@@ -303,17 +374,26 @@ export class GrammarSmash {
 
   _drawIntroTable(ctx) {
     const rows = [
-      ['',             '❌ WRONG (red)',    '✅ CORRECT (green)'],
-      ['Shoot',        '+2 pts',            'FAIL'],
-      ['Touch',        'FAIL',              '+3 pts'],
-      ['Miss (floor)', 'FAIL',              'FAIL'],
+      ['',             '❌ WRONG (red)',   '✅ CORRECT (green)'],
+      ['Shoot',        '+2 pts → FIXED',  'FAIL'],
+      ['Touch',        'FAIL',             '+3 pts'],
+      ['⚡ Touch',     'FIXED (no FAIL)', '+6 pts'],
+      ['Miss (floor)', 'FAIL',             'FAIL'],
     ];
     const colX = [110, 280, 460];
+    const startY = 135;
+    const rowH = 30;
+
     rows.forEach((row, ri) => {
-      const y = 140 + ri * 32;
+      const y = startY + ri * rowH;
       row.forEach((cell, ci) => {
         const isHeader = ri === 0 || ci === 0;
-        ctx.fillStyle = isHeader ? '#d1d5db' : (cell === 'FAIL' ? '#f87171' : cell.includes('+') ? '#4ade80' : '#9ca3af');
+        ctx.fillStyle = isHeader
+          ? '#d1d5db'
+          : cell === 'FAIL'           ? '#f87171'
+          : cell.includes('+')        ? '#4ade80'
+          : cell.includes('FIXED')    ? '#22d3ee'
+          : '#9ca3af';
         ctx.font = isHeader ? 'bold 11px monospace' : '11px monospace';
         ctx.textAlign = ci === 0 ? 'right' : 'center';
         ctx.fillText(cell, colX[ci], y);
@@ -424,7 +504,7 @@ export class GrammarSmash {
 
   _restart() {
     document.getElementById('result').classList.remove('visible');
-    document.getElementById('nickname-section').style.display  = 'none';
+    document.getElementById('nickname-section').style.display    = 'none';
     document.getElementById('leaderboard-section').style.display = 'none';
     document.getElementById('lb-list').innerHTML = '';
     document.getElementById('lb-rank-msg').textContent = '';
@@ -439,13 +519,13 @@ export class GrammarSmash {
   // ── Input ──
 
   _bindInput() {
-    this._onKey    = e => this._handleKey(e);
-    this._onKeyUp  = e => this._handleKeyUp(e);
-    this._onClick  = e => this._handleClick(e);
-    this._onTouch  = e => this._handleTouch(e);
-    document.addEventListener('keydown',   this._onKey);
-    document.addEventListener('keyup',     this._onKeyUp);
-    this.canvas.addEventListener('click',  this._onClick);
+    this._onKey   = e => this._handleKey(e);
+    this._onKeyUp = e => this._handleKeyUp(e);
+    this._onClick = e => this._handleClick(e);
+    this._onTouch = e => this._handleTouch(e);
+    document.addEventListener('keydown',  this._onKey);
+    document.addEventListener('keyup',   this._onKeyUp);
+    this.canvas.addEventListener('click', this._onClick);
     this.canvas.addEventListener('touchstart', this._onTouch, { passive: false });
     document.getElementById('btn-replay').addEventListener('click', () => this._restart());
   }
@@ -520,12 +600,27 @@ export class GrammarSmash {
   _spawnIfReady(dt) {
     this.spawnCooldown -= dt;
     if (this.spawnCooldown > 0) return;
-    const item = this._nextItem();
-    const x = Math.random() * (CANVAS_WIDTH - 200) + 10;
-    const s = new FallingSentence(item, x, this.fallSpeed);
-    this.sentences.push(s);
+    const item    = this._nextItem();
+    const x       = Math.random() * (CANVAS_WIDTH - 200) + 10;
+    const isBonus = Math.random() < 0.25;
+    this.sentences.push(new FallingSentence(item, x, this.fallSpeed, isBonus));
     if (this.history.length < 8) this.history.push(item);
     this.spawnCooldown = Math.max(2.5 - this.level * 0.15 - this.score * 0.02, 0.8);
+  }
+
+  // Parse "'wrong' → 'correct'" from explanation and apply fix to the sentence
+  _extractCorrection(sentence, explanation) {
+    if (!explanation) return sentence;
+    const match = explanation.match(/'([^']+)'\s*(?:→|->)\s*'([^']+)'/);
+    if (!match) return sentence;
+    const [, wrong, correct] = match;
+    const escaped = wrong.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return sentence.replace(new RegExp(escaped, 'i'), correct);
+  }
+
+  _spawnCorrection(s) {
+    const correctedText = this._extractCorrection(s.item.sentence, s.item.explanation);
+    this.correctionBubbles.push(new CorrectionBubble(s.x, s.y, s.width, correctedText));
   }
 
   _addScore(points, x, y) {
@@ -542,6 +637,11 @@ export class GrammarSmash {
       this.floatingScores.push(new FloatingScore(x, y - 28, `🔥 x${this.combo} COMBO`, '#facc15'));
       this.sound.combo();
     }
+  }
+
+  _resetCombo() {
+    this.combo = 0;
+    document.getElementById('hud-combo').textContent = '';
   }
 
   _checkLevelUp() {
@@ -566,9 +666,11 @@ export class GrammarSmash {
           this.failSentence = s.item; this.failReason = 'shot-correct';
           this.sound.fail(); this.setState(GAME_STATE.FAIL); return true;
         }
-        const pts = s.isFlashing ? 4 : 2;
+        // Wrong sentence hit: show corrected version bouncing upward
+        this._spawnCorrection(s);
+        const pts = s.isBonus ? 4 : 2;
         this._addScore(pts, s.x + s.width / 2, s.y);
-        if (s.isFlashing) this.floatingScores.push(new FloatingScore(s.x + s.width / 2, s.y - 18, '⚡ x2', '#facc15'));
+        if (s.isBonus) this.floatingScores.push(new FloatingScore(s.x + s.width / 2, s.y - 18, '⚡ x2', '#facc15'));
         this.sound.hitWrong();
       }
     }
@@ -585,10 +687,15 @@ export class GrammarSmash {
       if (s.hit || s.passed || !this._playerOverlaps(s)) continue;
       s.hit = true;
       if (s.isCorrect) {
-        const pts = s.isFlashing ? 6 : 3;
+        const pts = s.isBonus ? 6 : 3;
         this._addScore(pts, s.x + s.width / 2, s.y);
-        if (s.isFlashing) this.floatingScores.push(new FloatingScore(s.x + s.width / 2, s.y - 18, '⚡ x2', '#facc15'));
+        if (s.isBonus) this.floatingScores.push(new FloatingScore(s.x + s.width / 2, s.y - 18, '⚡ x2', '#facc15'));
         this.sound.eatCorrect();
+      } else if (s.isBonus) {
+        // Bonus wrong sentence: show correction, no FAIL — learning opportunity
+        this._spawnCorrection(s);
+        this._resetCombo();
+        this.sound.hitWrong();
       } else {
         this.failSentence = s.item; this.failReason = 'hit-wrong';
         this.sound.fail(); this.setState(GAME_STATE.FAIL); return true;
@@ -620,7 +727,9 @@ export class GrammarSmash {
     this.bullets       = this.bullets.filter(b => b.active);
     this.sentences     = this.sentences.filter(s => !s.hit && !s.isOffScreen());
     this.floatingScores.forEach(f => f.update(dt));
-    this.floatingScores = this.floatingScores.filter(f => !f.isDead());
+    this.floatingScores    = this.floatingScores.filter(f => !f.isDead());
+    this.correctionBubbles.forEach(c => c.update(dt));
+    this.correctionBubbles = this.correctionBubbles.filter(c => !c.isDead());
   }
 
   draw(ctx) {
@@ -630,6 +739,7 @@ export class GrammarSmash {
     ctx.strokeStyle = '#374151'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(0, GROUND_Y); ctx.lineTo(CANVAS_WIDTH, GROUND_Y); ctx.stroke();
     this.sentences.forEach(s => s.draw(ctx));
+    this.correctionBubbles.forEach(c => c.draw(ctx));
     this.bullets.forEach(b => b.draw(ctx));
     this.player.draw(ctx);
     this.floatingScores.forEach(f => f.draw(ctx));
@@ -637,9 +747,9 @@ export class GrammarSmash {
 
   destroy() {
     cancelAnimationFrame(this.animFrameId);
-    document.removeEventListener('keydown',   this._onKey);
-    document.removeEventListener('keyup',     this._onKeyUp);
-    this.canvas.removeEventListener('click',  this._onClick);
+    document.removeEventListener('keydown',  this._onKey);
+    document.removeEventListener('keyup',    this._onKeyUp);
+    this.canvas.removeEventListener('click', this._onClick);
     this.canvas.removeEventListener('touchstart', this._onTouch);
   }
 }

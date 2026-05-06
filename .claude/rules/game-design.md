@@ -16,124 +16,140 @@
 | GrammarPang | `/play/pang` | Phase 2 구현 |
 | GrammarBobble | `/play/bobble` | Phase 3 구현 |
 
-## GrammarPang 메카닉 (Super Pang + Ladder + Grammar + Power-ups)
+## GrammarPang 메카닉 (Super Pang + Grammar + 2-Hit Correction)
 
-**한 줄 설명**: "Super Pang의 공 분열" + 사다리 이동 + HP 시스템 + 무기 파워업
+**한 줄 설명**: Super Pang처럼 문장 볼이 화면을 튀어다님. 쏘면 단어 볼로 분열. 오답 단어는 2번 쏴야 제거 — 1타에 정답으로 변환되어 문법을 배우고, 2타에 소멸.
+
+> 구현 상세(물리 상수, 클래스 구조, stages.json, 충돌 규칙): `.claude/rules/pang-spec.md`
+
+### 핵심 컨셉
+
+- **문장 볼**: 문장 전체가 하나의 공처럼 화면을 튀어다님 (처음부터 문장 전체가 보임)
+- **분열**: 총알이 문장 볼에 맞으면 → 단어 하나씩 볼로 쪼개져 사방으로 튐
+- **2-Hit WRONG**: 오답 단어 볼은 2번 쏴야 제거. 1타 → 정답으로 변환(학습), 2타 → 소멸(클리어)
+- **1-Hit CORRECT**: 정답 단어 볼은 쏘면 HP -1 페널티 (구별 능력이 핵심)
 
 ### 스테이지 구조
 
-| 챕터 | 스테이지 | 특징 |
-|------|---------|------|
-| Chapter 1 | 1–10 | 튜토리얼. WRONG 1개, 느린 속도 |
-| Chapter 2 | 11–20 | 문장 2–3개 동시 등장, 바운스 증가, WRONG 1–2개 |
-| Chapter 3 | 21–30 | 빠른 속도, 장애물 등장, 무기 활용 필수 |
+레벨이 높아질수록 시작 문장 볼 수 증가 (최대 5개) + 속도 증가
 
-- MVP: 10 스테이지, 정식: 30 스테이지
-- 스테이지 데이터는 `data/stages.json` (stageDef 배열)
+| 스테이지 | 시작 문장 볼 수 | 볼 속도 | 특징 |
+|----------|----------------|---------|------|
+| 1–2 | 1개 | 느림 | 튜토리얼 |
+| 3–4 | 2개 | 보통 | 볼 2개 동시 관리 |
+| 5–6 | 3개 | 빠름 | 단어 볼 혼잡 |
+| 7–8 | 4개 | 더 빠름 | 시야 분산 필수 |
+| 9–10 | 5개 | 최대 | 카오스 모드 |
+
+- MVP: 10 스테이지
+- 스테이지 데이터: `data/stages.json`
 
 ### 플레이어 조작
 
-- `← →` : 좌우 이동
-- `↑ ↓` : 사다리 오르내리기
-- `Space` / 클릭 : 현재 무기 발사
-- **점프 없음** — 컨트롤 단순화, 모바일 적합
-
-### 맵 구조물
-
-| 구조물 | 역할 |
-|--------|------|
-| 플랫폼 | 플레이어가 서서 쏘는 위치 |
-| 사다리 | 수직 이동 경로 |
-| 장애물 | 총알 차단, 단어 반사 (Chapter 3 등장) |
+- `← →` : 좌우 이동 (지면에서만)
+- `Space` / 클릭 : 위로 총알 발사
+- **사다리/점프 없음** — 컨트롤 단순화, 모바일 적합
 
 ### 게임 루프
 
 ```
 Stage Start
-→ 문장 1–3개 등장 (낙하)
-→ 총알 히트 → 단어들로 분열 + 바운스 물리
-→ WRONG 단어(🔴) 격추 → 스테이지 내 모든 토큰 제거 + 점수 +3
-→ CORRECT 단어(⚪) 격추 → HP -1
-→ 단어 바닥 닿음 → HP -1
-→ HP = 0 → GAME_OVER
-→ 모든 문장 제거 → STAGE_CLEAR → 다음 스테이지
+→ N개 문장 볼 화면 상단 영역에서 등장, 즉시 볼 물리로 튕기기 시작
+→ 플레이어 총알이 문장 볼에 맞으면 → 단어 볼들로 분열 + 사방으로 튕김
+→ WRONG 단어 볼(🔴) 1타 맞으면 → FIXING 상태 (정답 단어로 변환, 🟡 amber)
+→ WRONG 단어 볼(🟡) 2타 맞으면 → 소멸 + 점수
+→ CORRECT 단어 볼(⚪) 맞으면 → HP -1
+→ 어떤 단어 볼이든 바닥 닿으면 → HP -1
+→ HP = 0 → GAME_OVER → RESULT
+→ 스테이지 내 모든 WRONG 토큰 소멸 → STAGE_CLEAR → 다음 스테이지
+```
+
+### WordToken 상태 머신
+
+```
+WRONG (🔴 red #b91c1c, 원문 오답 단어)
+  │  총알 1타
+  ▼
+FIXING (🟡 amber #f59e0b, 정답 단어로 표시, glow 효과)
+  │  총알 2타
+  ▼
+CLEARED (소멸 + 점수)
+
+CORRECT (⚪ white #f1f5f9, 정답 단어)
+  │  총알 맞으면
+  ▼
+HP -1 (단어 사라짐, 패널티)
 ```
 
 ### 충돌 규칙
 
-| 상황 | WRONG 단어 (🔴) | CORRECT 단어 (⚪) |
-|------|----------------|-----------------|
-| 총알로 맞추면 | ✅ +3점, 전체 토큰 소멸 | ❌ HP -1 |
-| 바닥 닿음 | ❌ HP -1 | ❌ HP -1 |
-
-- 문장(분해 전) 맞추면 → 단어들로 분열 (점수 없음)
-- WRONG 1개 격추 시 해당 문장의 **모든 토큰** (CORRECT 포함) 자동 소멸
+| 상황 | SentenceBall | WRONG 단어(🔴) | FIXING 단어(🟡) | CORRECT 단어(⚪) |
+|------|-------------|--------------|----------------|----------------|
+| 총알 1타 | 단어 볼로 분열 | → FIXING 상태 +1점 | → 소멸 +2점 | HP -1 |
+| 바닥 닿음 | HP -1 | HP -1 | HP -1 | HP -1 |
 
 ### HP 시스템
 
 - 초기 HP = 3
-- CORRECT 단어 격추 / 바닥 닿음 → HP -1
+- CORRECT 단어 볼 격추 / 어떤 볼이든 바닥 닿음 → HP -1
 - HP = 0 → GAME_OVER
-- 하드모드 옵션: HP = 1 (즉사)
 - HUD에 HP 하트 아이콘으로 표시
-
-### 무기 파워업
-
-파워업은 문장 분해 시 10–20% 확률 드랍, 5–10초 유지.
-
-| 무기 | 이름 | 효과 |
-|------|------|------|
-| 기본 | Basic | 단일 탄환, 정확도 중요 |
-| 🔴 | Laser | 직선 관통, 여러 단어 동시 제거 |
-| 💣 | Bomb | 범위 내 모든 단어 제거 (WRONG/CORRECT 구분 없음) |
-| ⚡ | Spread | 3발 동시 발사 (부채꼴) |
-| ❄️ | Freeze | 단어 움직임 일시 정지 (3초) |
-
-> Bomb은 문법 판단 없이 제거 → 학습보다 위기탈출용
 
 ### 보너스 시스템
 
-- **콤보**: 연속 WRONG 격추마다 +1, 5콤보마다 FloatingText `🔥 xN COMBO`
-- **PERFECT 보너스**: 스테이지 전체에서 CORRECT 단어 한 번도 안 맞추면 → 점수 1.5×
-- **Slow Motion**: WRONG 단어 격추 순간 0.3초 슬로우 (체감 강화)
+- **PERFECT 보너스**: 스테이지에서 HP 손실 없으면 → 점수 ×1.5
+- **콤보**: WRONG 연속 격추(1타/2타 모두 카운트)마다 +1, 5콤보마다 `🔥 xN COMBO`
 
-### WRONG 단어 시각 식별
+### WRONG/FIXING 단어 시각 식별
 
-색맹 대비: 색상 + 시각 효과 병행 필수
+색맹 대비: 색상 + 텍스트 레이블 병행
 
-- 색상: WRONG=🔴 빨강 (`#b91c1c`), CORRECT=⚪흰 (`#374151`)
-- 추가: WRONG 단어에 밑줄 + shake 애니메이션 (sin 진동)
+- WRONG: 빨강 (`#b91c1c`) + `WRONG` 라벨 + shake 애니메이션
+- FIXING: 앰버 (`#f59e0b`) + 정답 단어 텍스트로 교체 + `→ FIXED` 라벨 + glow pulse
+- CORRECT: 흰색 (`#f1f5f9`) + `CORRECT` 라벨
 
 ### 데이터 구조
 
-`grammar.json`의 `wrongIndex` 필드 → 분해 시 해당 인덱스 단어가 WRONG 토큰.
+`grammar.json`의 `wrongIndex` 필드 → 분열 시 해당 인덱스 단어가 WRONG 토큰.
 
 ```js
 const tokens = sentence.split(' ');
 tokens.map((word, i) => ({
   word,
   isWrong: i === item.wrongIndex,
+  correctWord: item.correct,   // FIXING 상태에서 표시할 정답 단어
 }));
 ```
 
 ### 학습 포인트
 
 ```
-"He go to school yesterday" → 분해
+"He go to school yesterday" → 볼 분열
   He(⚪)  go(🔴)  to(⚪)  school(⚪)  yesterday(⚪)
-```
-`go`만 격추해야 스테이지 클리어. 다른 단어 맞추면 HP -1.
-→ **몸으로 문법 오류를 배움**
 
-### 상태 머신 (Pang 전용 확장)
+go(🔴) 1타 → goes(🟡)  ← "아, 이렇게 고쳐야 하는구나"
+goes(🟡) 2타 → 소멸 ✅ ← "확인 + 클리어"
+```
+→ **문법 교정 과정을 손으로 직접 체험**
+
+### 상태 머신 (Pang 전용)
 
 ```
-INIT → RUNNING → STAGE_CLEAR → RUNNING(다음 스테이지)
-                             → RESULT (30스테이지 완료)
-              → GAME_OVER   → RESULT
+INIT
+ │ Space / Click
+ ▼
+STAGE_INTRO  ← 0.8초 "Stage N" 오버레이 (자동 전환)
+ │
+ ▼
+RUNNING ──────────────────────┐
+ │ HP = 0          모든 WRONG │ 소멸
+ ▼                            ▼
+GAME_OVER               STAGE_CLEAR ← 1.2초 점수 표시
+ │                            │ stage < 10       stage = 10
+ ▼                            │                      ▼
+RESULT                        ▼                   RESULT
+                      STAGE_INTRO(다음)
 ```
-
-> GrammarSmash의 `FAIL` 상태 대신 `GAME_OVER` (HP 0) + `STAGE_CLEAR` 사용
 
 ## GrammarBobble 메카닉
 
