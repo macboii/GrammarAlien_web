@@ -5,12 +5,14 @@ const HUD_TOP_H     = 20;
 const PLAYER_SPEED  = 160;       // px/s
 
 const BALL_GRAVITY  = 320;       // px/s²
-const BALL_BOUNCE_Y = 0.72;
+const BALL_BOUNCE_Y = 0.80;
 const BALL_BOUNCE_X = 0.88;
 
 const TOKEN_GRAVITY = 300;       // px/s²
-const WORD_BOUNCE_Y = 0.65;
-const WORD_BOUNCE_X = 0.80;
+const WORD_BOUNCE_Y = 0.84;      // high bounce — tokens jump above player
+const WORD_BOUNCE_X = 0.82;
+
+const INVINCIBLE_DURATION = 1.5; // s, after player gets hit
 
 const BULLET_SPEED  = 480;       // px/s
 const SLOW_DURATION = 0.25;      // s
@@ -103,9 +105,11 @@ class SentenceBall {
       this.x  = CANVAS_WIDTH - this.w;
       this.vx = -Math.abs(this.vx) * BALL_BOUNCE_X;
     }
+    if (this.y + this.h >= GROUND_Y) {
+      this.y  = GROUND_Y - this.h;
+      this.vy = -Math.abs(this.vy) * BALL_BOUNCE_Y;
+    }
   }
-
-  isOnFloor() { return this.y + this.h >= GROUND_Y; }
 
   collidesBullet(b) {
     return b.x >= this.x - 4 && b.x <= this.x + this.w + 4 &&
@@ -144,12 +148,19 @@ class WordToken {
     this.prevY       = y;
     this._sentenceId   = null;
     this._sentenceItem = null;
+    // CORRECT tokens fade & disappear so they don't clog the screen forever
+    this.life = state === 'CORRECT' ? 12 + Math.random() * 6 : Infinity;
   }
 
   get cx() { return this.x + this.w / 2; }
   get cy() { return this.y + this.h / 2; }
 
   update(dt) {
+    if (this.life !== Infinity) {
+      this.life -= dt;
+      if (this.life <= 0) { this.hit = true; return; }
+    }
+
     this.prevY  = this.y;
     this.vy    += TOKEN_GRAVITY * dt;
     this.x     += this.vx * dt;
@@ -159,9 +170,8 @@ class WordToken {
     if (this.x < 0)                     { this.x = 0;               this.vx =  Math.abs(this.vx) * WORD_BOUNCE_X; }
     if (this.x + this.w > CANVAS_WIDTH) { this.x = CANVAS_WIDTH - this.w; this.vx = -Math.abs(this.vx) * WORD_BOUNCE_X; }
     if (this.y < HUD_TOP_H)             { this.y = HUD_TOP_H;        this.vy =  Math.abs(this.vy) * WORD_BOUNCE_Y; }
+    if (this.y + this.h >= GROUND_Y)    { this.y = GROUND_Y - this.h; this.vy = -Math.abs(this.vy) * WORD_BOUNCE_Y; }
   }
-
-  isOnFloor() { return this.y + this.h >= GROUND_Y; }
 
   collidesBullet(b) {
     return b.x >= this.x && b.x <= this.x + this.w &&
@@ -175,6 +185,9 @@ class WordToken {
   }
 
   draw(ctx) {
+    const fadeAlpha = this.life !== Infinity && this.life < 2.5 ? this.life / 2.5 : 1;
+    if (fadeAlpha < 1) ctx.globalAlpha = fadeAlpha;
+
     const shake = this.state === 'WRONG' ? Math.sin(this.shakeTimer * 14) * 1.5 : 0;
     const bx    = this.x + shake;
 
@@ -208,6 +221,7 @@ class WordToken {
     }
 
     ctx.lineWidth = 1;
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -362,6 +376,7 @@ export class GrammarPang {
     this.sentencesCleared  = 0;
     this.timeScale         = 1.0;
     this.slowTimer         = 0;
+    this.invincibleTimer   = 0;
     this.player            = new Player();
     this.bullets           = [];
     this.sentenceBalls     = [];
@@ -406,7 +421,7 @@ export class GrammarPang {
       ['Shoot (1st hit)',   '→ shows fix +1',    'HP -1'],
       ['Shoot (2nd hit)',   '+2 pts, cleared',   '—'],
       ['Shoot sentence',   '→ splits!',          ''],
-      ['Hits floor',       'HP -1',              'HP -1'],
+      ['Touches player',   'HP -1',              'HP -1'],
     ];
     const colX = [124, 310, 462];
     rows.forEach((row, ri) => {
@@ -545,9 +560,10 @@ export class GrammarPang {
     const complete    = this.currentStage > this.stages.length;
 
     document.querySelector('.fail-label').textContent =
-      complete                              ? '🏆 All Stages Complete!'
+      complete                                  ? '🏆 All Stages Complete!'
       : this.failReason === 'shot-correct-word' ? '❌ You shot a correct word!'
-      : '💨 A word hit the floor!';
+      : this.failReason === 'player-hit-correct'? '💥 A correct word hit you!'
+      : '💥 A ball hit you!';
     document.querySelector('.fail-sentence').textContent    = this.failSentence ? `"${this.failSentence.sentence}"` : '';
     document.querySelector('.fail-explanation').textContent = this.failSentence ? `→ ${this.failSentence.explanation}` : '';
     document.querySelector('.score-msg').textContent        = `Score: ${this.score}`;
@@ -715,8 +731,9 @@ export class GrammarPang {
 
     return words.map((word, i) => {
       const spread = n > 1 ? (i - (n - 1) / 2) / Math.max((n - 1) / 2, 1) : 0;
-      const vx     = spread * 100 + (Math.random() - 0.5) * 60;
-      const vy     = -(this.stageDef.ballSpeed * 0.8 + Math.random() * 40);
+      const vx     = spread * 130 + (Math.random() - 0.5) * 80;
+      // Launch tokens strongly upward so first bounce clears the player height
+      const vy     = -(this.stageDef.ballSpeed * 2.2 + 100 + Math.random() * 60);
       const state  = i === wrongIndex ? 'WRONG' : 'CORRECT';
       const token  = new WordToken(word, state, state === 'WRONG' ? correctWord : word, x, ball.y, vx, vy);
       token._sentenceId   = sid;
@@ -770,25 +787,33 @@ export class GrammarPang {
     return false;
   }
 
-  _checkFloor() {
+  _checkPlayerCollisions() {
+    if (!this.player || this.invincibleTimer > 0) return false;
+    const p = this.player;
+
     for (const ball of this.sentenceBalls) {
-      if (ball.hit || !ball.isOnFloor()) continue;
-      ball.hit = true;
-      this._takeDamage(null, 'floor-hit', ball.item);
-      this._spawnIfReady();
-      if (this.state !== GAME_STATE.RUNNING) return true;
+      if (ball.hit) continue;
+      if (p.x < ball.x + ball.w && p.x + p.w > ball.x &&
+          p.y < ball.y + ball.h && p.y + p.h > ball.y) {
+        this._takeDamage(null, 'player-hit', ball.item);
+        this.invincibleTimer = INVINCIBLE_DURATION;
+        if (this.state !== GAME_STATE.RUNNING) return true;
+        return false;
+      }
     }
 
     for (const t of this.wordTokens) {
-      if (t.hit || !t.isOnFloor()) continue;
-      t.hit = true;
-      if (t.state === 'WRONG' || t.state === 'FIXING') {
-        this.sentencesCleared++;
-        this._checkStageClear();
+      if (t.hit) continue;
+      if (p.x < t.x + t.w && p.x + p.w > t.x &&
+          p.y < t.y + t.h && p.y + p.h > t.y) {
+        const reason = t.state === 'CORRECT' ? 'player-hit-correct' : 'player-hit';
+        this._takeDamage(t, reason);
+        this.invincibleTimer = INVINCIBLE_DURATION;
+        if (this.state !== GAME_STATE.RUNNING) return true;
+        return false;
       }
-      this._takeDamage(t, 'floor-hit');
-      if (this.state !== GAME_STATE.RUNNING) return true;
     }
+
     return false;
   }
 
@@ -834,6 +859,8 @@ export class GrammarPang {
   // ── Update / Draw ─────────────────────────────────────
 
   update(dt) {
+    if (this.invincibleTimer > 0) this.invincibleTimer -= dt;
+
     if (this.slowTimer > 0) {
       this.slowTimer -= dt;
       if (this.slowTimer <= 0) this.timeScale = 1.0;
@@ -846,8 +873,8 @@ export class GrammarPang {
     this.wordTokens.forEach(t => t.update(sdt));
     this.bullets.forEach(b => b.update(dt));
 
-    if (this._processBulletHits()) return;
-    if (this._checkFloor())        return;
+    if (this._processBulletHits())     return;
+    if (this._checkPlayerCollisions()) return;
     this._checkStageClear();
 
     this.bullets       = this.bullets.filter(b => b.active);
@@ -867,7 +894,10 @@ export class GrammarPang {
     this.sentenceBalls.forEach(b => b.draw(ctx));
     this.wordTokens.forEach(t => t.draw(ctx));
     this.bullets.forEach(b => b.draw(ctx));
-    this.player.draw(ctx);
+    // Flash player during invincibility
+    if (this.invincibleTimer <= 0 || Math.sin(this.invincibleTimer * 30) > 0) {
+      this.player.draw(ctx);
+    }
     this.floatingScores.forEach(f => f.draw(ctx));
     this._drawHud(ctx);
 
